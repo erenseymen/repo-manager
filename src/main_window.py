@@ -234,6 +234,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_repo_clicked(self, row, repo_path: Path):
         """Handle repository click - open in code editor."""
         import subprocess
+        import os
         
         app_id = self.app.preferences.get_code_editor()
         
@@ -241,17 +242,19 @@ class MainWindow(Adw.ApplicationWindow):
             # Get the app info from the stored app ID
             app_info = Gio.DesktopAppInfo.new(app_id)
             if app_info:
-                # Get the executable command from the desktop file
-                commandline = app_info.get_commandline()
-                if commandline:
-                    # Remove %f, %F, %u, %U placeholders and add the folder path
-                    import re
-                    cmd = re.sub(r'%[fFuUdDnNickvm]', '', commandline).strip()
+                # Get the executable from the desktop file
+                executable = app_info.get_executable()
+                
+                if executable:
+                    # Create a clean environment, removing problematic variables
+                    env = os.environ.copy()
+                    # Remove corrupted Electron ozone platform hint if present
+                    env.pop('ELECTRON_OZONE_PLATFORM_HINT', None)
                     
                     # Launch the app with the repo path as argument
                     subprocess.Popen(
-                        f'{cmd} "{repo_path}"',
-                        shell=True,
+                        [executable, str(repo_path)],
+                        env=env,
                         start_new_session=True,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL
@@ -263,7 +266,7 @@ class MainWindow(Adw.ApplicationWindow):
                     toast.set_timeout(2)
                     self._show_toast(toast)
                 else:
-                    raise Exception(f"No command found for: {app_id}")
+                    raise Exception(f"No executable found for: {app_id}")
             else:
                 raise Exception(f"Could not find app: {app_id}")
             
